@@ -2,14 +2,27 @@ import type { QueryClient, FetchQueryOptions } from "@tanstack/react-query";
 import { overviewOptions, quoteOptions } from "./market-queries";
 import { analyzeOnServer } from "./remote-analysis";
 import type { Feed, Overview } from "./use-market-overview";
-import type { Intent, Market, Result, StandaloneIntent } from "./types";
+import type {
+  Intent,
+  Market,
+  Result,
+  StandaloneIntent,
+  Risk,
+  Assessment,
+} from "./types";
 import type { Timeframe } from "./public-market";
 import type { QuoteState } from "./quote-store";
+import type { Technical } from "./market-overview";
 
 export type AnalysisResponse = Result & {
+  risk: Risk;
+  assessment: Assessment;
+  scenarios: string[];
   markets: Partial<Record<Timeframe, Market>>;
   reference_at: number;
   completed_at: number;
+  technical: Technical | null;
+  technical_error?: string;
 };
 export type AnalysisSnapshot = {
   result: Result;
@@ -91,8 +104,9 @@ export async function collectSnapshot(
   client: QueryClient,
   intent: Intent,
   quote: QuoteState,
-  signal: AbortSignal,
+  requestSignal: AbortSignal,
 ): Promise<AnalysisSnapshot> {
+  const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(60000)]);
   const capturedIntent = captureIntent(intent);
   const cancel = () => {
     void client.cancelQueries({ queryKey: ["market"] });
@@ -142,14 +156,18 @@ export async function collectSnapshot(
       markets,
       reference_at: referenceAt,
       completed_at: serverCompleted,
+      technical: independent,
+      technical_error: technicalError,
       ...result
     } = response;
     const completedAt = serverCompleted;
     const collectedAt = Date.now();
     // Snapshot technical inputs are the actual report inputs, never a second calculation.
     const technical: Overview["technical"] = {
-      data: null,
-      error: "",
+      data: independent,
+      error:
+        technicalError ??
+        (independent ? "" : "Market direction needs fresh Binance candles."),
       loading: false,
       received: serverCompleted,
     };

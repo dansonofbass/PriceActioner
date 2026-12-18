@@ -24,7 +24,7 @@ const bars=Array.from({length:300},(_,i)=>({timestamp:now-(301-i)*300000,close_t
 const markets=Object.fromEntries(['5m','15m','1h','4h','1d','1w'].map(timeframe=>[timeframe,{timeframe,candles:bars,status:'LIVE',fetched_at:now}]));
 for(const action of ['buy','sell','hold','wait']){
  const result=buildAnalysis({action,action_timing_days:0,holding_period_days:7,risk_profile:'balanced',priority:'balanced',owns_btc:action==='hold',entry_price:null},markets,now);
- const html=render(result);assert.match(html,/DECISION SNAPSHOT/);assert.match(html,/PLAN \/ CONFIRMATION/);assert.doesNotMatch(html,/Inside the BTC market/);
+ const html=render(result);assert.match(html,/DECISION SNAPSHOT/);assert.match(html,/PLAN \/ CONFIRMATION/);assert.match(html,/Inside the BTC market/);assert.ok(html.includes("Market direction / bear"));assert.ok(html.includes("Binance / closed-candle technical direction"));
  if(action==='buy'||action==='wait')assert.match(html,/market buy meets the ask at 101.00/);
  if(action==='sell')assert.match(html,/market sell meets the bid at 100.00/);
  if(action==='hold')assert.match(html,/do not validate holding on their own/);

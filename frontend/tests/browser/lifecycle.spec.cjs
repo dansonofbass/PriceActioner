@@ -2,14 +2,20 @@ const { test, expect } = require("@playwright/test");
 const fs = require("node:fs");
 const path = require("node:path");
 const { prepare } = require("./harness.cjs");
-const { now, result, markets } = require("./fixtures.cjs");
+const {
+  now,
+  result,
+  markets,
+  technical,
+  makeResponse,
+} = require("./fixtures.cjs");
 
 async function ready(page) {
   const control = await prepare(page);
   await page.goto("/");
   await page.locator(".candle-chart canvas").first().waitFor();
   await expect(page.locator(".market-price")).toHaveText("$65,000.00");
-  await expect(page.getByText("Neutral", { exact: true })).toBeVisible();
+  await expect(page.locator("#market-context")).toHaveCount(0);
   return control;
 }
 const refresh = (page) => page.locator(".chart-toolbar > button");
@@ -122,18 +128,21 @@ test("Refresh atomically replaces the last successful intent; failure retains th
   ).toBe(true);
   control.failAnalysis = false;
   control.delayAnalysis = 800;
-  const next = structuredClone({
-    ...result,
-    markets,
-    reference_at: now,
-    completed_at: now,
-  });
-  next.context.current_price = 66000;
-  next.reference_at = now + 6000;
-  next.completed_at = now + 6000;
-  next.timestamp = new Date(now + 6000).toISOString();
-  next.context.generated_at = next.timestamp;
-  control.response = next;
+  const freshMarkets = structuredClone(markets);
+  for (const market of Object.values(freshMarkets)) {
+    market.fetched_at = now + 6000;
+    for (const candle of market.candles) {
+      candle.open = 66000;
+      candle.close = 66000;
+      candle.high = 66100;
+      candle.low = 65900;
+    }
+  }
+  control.response = makeResponse(
+    result.context.user_intent,
+    freshMarkets,
+    now + 6000,
+  );
   control.tradePrice = "66000";
   // Move beyond the fast-feed freshness window; slow feeds should still be reused.
   await page.evaluate(
@@ -202,7 +211,7 @@ test("optional provider failure keeps analysis usable through the existing unava
   await page.getByRole("button", { name: "ANALYZE BTC" }).click();
   await page.locator("#results").waitFor();
   await expect(
-    page.getByText("Order book unavailable. Reconnecting automatically."),
+    page.getByText("Order book unavailable in this snapshot."),
   ).toBeVisible();
   await expect(
     page.getByText(

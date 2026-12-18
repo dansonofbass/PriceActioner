@@ -314,4 +314,5 @@ body{background-color:#2f6efa;background-image:radial-gradient(#12377b88 .65px,t
 .guide-body[dir="ltr"] ol,.guide-body[dir="ltr"] ul{padding:0 0 0 24px}.system-bar{flex-wrap:wrap;align-items:center}.system-bar time{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 
 /* Page flow: guide, form/chart, full-width stats, mood/book, results. */
+#completed-report{scroll-margin-top:20px}#completed-report>.results{scroll-margin-top:20px}#completed-report>.results .structure-grid{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
 .workspace>.main-grid>.market-column{padding-top:0}.workspace>.results{scroll-margin-top:20px}.workspace>.results .structure-grid{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}

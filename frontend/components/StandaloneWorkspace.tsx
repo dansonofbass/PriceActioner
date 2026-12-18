@@ -15,7 +15,7 @@ import {
 } from "@/lib/analysis-snapshot";
 import { QuoteProvider } from "@/lib/live-quote";
 import { createQuoteStore } from "@/lib/quote-store";
-import { useMarketOverview, usePageVisible } from "@/lib/use-market-overview";
+import { usePageVisible } from "@/lib/use-market-overview";
 import MarketInsights from "./MarketInsights";
 import type { Intent } from "@/lib/types";
 const BTCChart = dynamic(() => import("./BTCChart"), {
@@ -37,7 +37,6 @@ export default function StandaloneWorkspace() {
   const visible = usePageVisible(),
     live = !busy && !snapshot;
   const query = useQuery({ ...candleOptions(tf), enabled: live && visible });
-  const overview = useMarketOverview(live && visible);
   const market = snapshot ? snapshot.markets[tf] : query.data;
   const result = snapshot?.result ?? null;
   const loading = snapshot ? false : query.isFetching || query.isPending;
@@ -64,6 +63,8 @@ export default function StandaloneWorkspace() {
     [supportPrice, supportType, resistancePrice, resistanceType],
   );
   const analysisController = useRef<AbortController | null>(null);
+  const reportSection = useRef<HTMLElement | null>(null);
+  const hasReport = !!snapshot;
   useEffect(
     () => () => {
       analysisController.current?.abort();
@@ -72,16 +73,17 @@ export default function StandaloneWorkspace() {
     [quoteStore],
   );
   useEffect(() => {
-    if (!snapshot) return;
+    if (!hasReport) return;
     const timer = setTimeout(
       () =>
-        document
-          .getElementById("results")
-          ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+        reportSection.current?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        }),
       100,
     );
     return () => clearTimeout(timer);
-  }, [snapshot]);
+  }, [hasReport]);
   const analyze = useCallback(
     async (intent: Intent) => {
       if (analysisController.current) return;
@@ -130,7 +132,7 @@ export default function StandaloneWorkspace() {
       enabled={live && visible}
       captured={snapshot?.quote}
     >
-      <QuoteHeader />
+      <QuoteHeader frozen={!!snapshot} />
       <main className="workspace">
         <div className="usage-banner">
           <div>
@@ -203,7 +205,11 @@ export default function StandaloneWorkspace() {
                 <span>
                   PRICE + VOLUME · {market?.candles.length || 0} CANDLES
                 </span>
-                <span>YOUR TIMEZONE / REFRESH 5S</span>
+                <span>
+                  {snapshot
+                    ? "YOUR TIMEZONE / FROZEN SNAPSHOT"
+                    : "YOUR TIMEZONE / REFRESH 5S"}
+                </span>
               </div>
             </RetroWindow>
             <RetroWindow
@@ -229,12 +235,20 @@ export default function StandaloneWorkspace() {
             <QuoteNotice />
           </div>
         </div>
-        <StableInsights
-          overview={snapshot?.overview ?? overview}
-          result={result}
-          onReset={returnToLive}
-        />
-        {result && <StableResults result={result} />}
+        {snapshot && (
+          <section
+            id="completed-report"
+            ref={reportSection}
+            aria-label="Completed analysis report"
+          >
+            <StableInsights
+              overview={snapshot.overview}
+              result={snapshot.result}
+              onReset={returnToLive}
+            />
+            <StableResults result={snapshot.result} />
+          </section>
+        )}
         <footer>
           <div className="system-bar">
             <span>

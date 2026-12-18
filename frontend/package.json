@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.cjs",
     "test:browser": "playwright test",
-    "test:visual": "node tests/browser/visual.cjs after"
+    "test:visual": "node tests/browser/report-visual.cjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.9",

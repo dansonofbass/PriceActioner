@@ -15,7 +15,11 @@ const load = Module._load;
 Module._load = function (id, ...args) {
   return id === "server-only" ? {} : load.call(this, id, ...args);
 };
-const { buildAnalysis } = require("../../lib/server/analysis.ts");
+const {
+  buildAnalysis,
+  measureMarkets,
+  buildTechnicalOverview,
+} = require("../../lib/server/analysis.ts");
 const { calculateRisk } = require("../../lib/server/risk.ts");
 const now = Date.UTC(2026, 11, 19, 12);
 const intervals = {
@@ -76,6 +80,11 @@ result.assessment = {
   message:
     "Jev is not configured. Technical calculations are available; no AI recommendation was generated.",
 };
+result.scenarios = [
+  "Upside confirmation is unavailable: no confirmed resistance.",
+  "Downside invalidation is unavailable: no confirmed support.",
+  "Primary structure: transition. Directional alignment: mixed. Missing data: none.",
+];
 const technical = {
   score: 50,
   time: now,
@@ -87,4 +96,26 @@ const technical = {
     signal: 0,
   })),
 };
-module.exports = { now, rows, markets, intent, result, technical };
+function makeResponse(submitted = intent, captured = markets, reference = now) {
+  const measured = measureMarkets(captured, reference);
+  const analysis = buildAnalysis(submitted, captured, reference, measured);
+  return {
+    ...analysis,
+    scenarios: result.scenarios,
+    risk: calculateRisk(analysis),
+    assessment: result.assessment,
+    markets: captured,
+    reference_at: reference,
+    completed_at: reference,
+    technical: buildTechnicalOverview(measured, reference),
+  };
+}
+module.exports = {
+  now,
+  rows,
+  markets,
+  intent,
+  result,
+  technical,
+  makeResponse,
+};

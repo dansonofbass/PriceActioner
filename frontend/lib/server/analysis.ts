@@ -1,6 +1,7 @@
 import 'server-only';
 import type { Candle, Intent, Market, Result, Zone, MarketStructure } from '../types';
 import { fetchPublicMarket } from '../public-market';
+import type { Technical } from '../market-overview';
 
 const mean=(xs:number[])=>xs.reduce((a,b)=>a+b,0)/xs.length;
 const last=(xs:number[])=>xs[xs.length-1];
@@ -23,12 +24,21 @@ export function measure(input:Candle[],cutoff:number){
  const prior=bars.slice(-21,-1),upper=Math.max(...prior.map(c=>c.high)),lower=Math.min(...prior.map(c=>c.low));
  return {bars,price,atr,sd,state,support,resistance,ratio,events:price>upper?[{event:'20_bar_breakout',level:upper}]:price<lower?[{event:'20_bar_breakdown',level:lower}]:[],momentum:{rsi14:rsi,ema20:last(e20),ema50:last(e50),ema200:last(e200),macd:last(macd),macd_histogram:hist,ema20_slope:last(e20)>e20.at(-6)!?'rising':last(e20)<e20.at(-6)!?'falling':'flat'},signal:Math.max(-1,Math.min(1,((price-last(e50))/Math.max(atr,price*.00001))*.15+(rsi-50)/100+(state==='bullish'?.25:state==='bearish'?-.25:0)))};
 }
-export function buildAnalysis(intent:Intent,markets:Record<string,Market>,cutoff=Date.now()):Result{
+export function measureMarkets(markets:Record<string,Market>,cutoff:number){
+ const measures:Record<string,ReturnType<typeof measure>>={};
+ for(const [tf,m] of Object.entries(markets)){try{measures[tf]=measure(m.candles,cutoff);}catch{/* Report missing rather than manufacture measurements. */}}
+ return measures;
+}
+export function buildTechnicalOverview(measures:ReturnType<typeof measureMarkets>,time:number):Technical|null{
+ const frames=['1h','4h','1d'],weights=[.2,.5,.3];
+ const available:Technical['frames']=[],missing:string[]=[];let signed=0;
+ frames.forEach((timeframe,i)=>{const m=measures[timeframe];if(m){signed+=m.signal*weights[i];available.push({timeframe,state:m.state,rsi:m.momentum.rsi14,signal:m.signal});}else missing.push(timeframe);});
+ return available.length?{score:50+signed*50,time,missing,frames:available}:null;
+}
+export function buildAnalysis(intent:Intent,markets:Record<string,Market>,cutoff=Date.now(),measures=measureMarkets(markets,cutoff)):Result{
  const horizon=intent.action==='sell'?Math.max(intent.action_timing_days,1):Math.max(intent.holding_period_days||1,intent.action_timing_days);
  const primary=horizon<=1?'15m':horizon<=7?'4h':'1d';
  const weights:Record<string,number>=primary==='15m'?{'5m':.2,'15m':.5,'1h':.3}:primary==='4h'?{'5m':.1,'1h':.2,'4h':.5,'1d':.2}:{'5m':.05,'4h':.2,'1d':.5,'1w':.25};
- const measures:Record<string,ReturnType<typeof measure>>={};
- for(const [tf,m] of Object.entries(markets)){try{measures[tf]=measure(m.candles,cutoff);}catch{/* Report missing rather than manufacture measurements. */}}
  if(!measures[primary]||!measures['5m'])throw new Error('Fresh 5m and primary timeframe data are required. Check your Binance connection and analyze again.');
  const p=measures[primary],context:Result['context']={current_price:measures['5m'].price,user_intent:intent,generated_at:new Date(cutoff).toISOString(),analysis_plan:{requested_horizon_days:horizon,primary_timeframe:primary,secondary_timeframe:primary==='15m'?'5m':'4h',context_timeframe:primary==='1d'?'1w':'1d',timeframe_weights:weights},market_structures:{},support_resistance:{},momentum:{},volume:{},volatility:{},price_action:{},deterministic_evidence:{bullish_evidence:0,bearish_evidence:0,uncertain:0,breakdown:{}},thesis_invalidation:{current_structure_valid_while:p.state==='bullish'?`Closed ${primary} candles hold above confirmed support ${p.support?.low.toFixed(2)??'(not established)'}.`:p.state==='bearish'?`Closed ${primary} candles remain below resistance ${p.resistance?.high.toFixed(2)??'(not established)'}.`:'No confirmed directional structure; watch a close beyond the range.',weakening_conditions:['Momentum turns against the structure.','A breakout fails to hold on a closed candle.','Breakout volume stays below its previous 20-bar average.'],strong_invalidation:p.state==='bullish'&&p.support?{condition:'close below support',level:p.support.low,structure_condition:`${primary} closed candle`}:p.state==='bearish'&&p.resistance?{condition:'close above resistance',level:p.resistance.high,structure_condition:`${primary} closed candle`}:null}};
  const durations:Record<string,number>={'5m':5,'15m':15,'1h':60,'4h':240,'1d':1440,'1w':10080};
@@ -42,5 +52,10 @@ export async function analyzeMarket(intent:Intent,signal?:AbortSignal){
  const responses=await Promise.allSettled(frames.map(tf=>fetchPublicMarket(tf,signal)));
  if(signal?.aborted)throw new Error('Analysis cancelled.');
  const markets:Record<string,Market>={};responses.forEach((r,i)=>{if(r.status==='fulfilled')markets[frames[i]]=r.value;});
- return {...buildAnalysis(intent,markets,reference_at),markets,reference_at};
+ const measures=measureMarkets(markets,reference_at);
+ try{return {...buildAnalysis(intent,markets,reference_at,measures),markets,reference_at,technical:buildTechnicalOverview(measures,reference_at)};}
+ catch(error){
+  const failures=responses.flatMap((r,i)=>r.status==='rejected'?[`${frames[i]}: ${r.reason instanceof Error?r.reason.message:'Provider unavailable.'}`]:[]);
+  throw new Error(`${error instanceof Error?error.message:'Required calculation data is unavailable.'}${failures.length?' '+failures.join('; '):''}`);
+ }
 }

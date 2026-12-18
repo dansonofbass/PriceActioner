@@ -1,5 +1,12 @@
-const { now, rows, markets, result, technical } = require("./fixtures.cjs");
-async function prepare(page) {
+const {
+  now,
+  rows,
+  markets,
+  result,
+  technical,
+  makeResponse,
+} = require("./fixtures.cjs");
+async function prepare(page, { realScroll = false } = {}) {
   const requests = [];
   const control = {
     requests,
@@ -10,9 +17,10 @@ async function prepare(page) {
     response: null,
     failBook: false,
     tradePrice: "65000",
+    technical,
   };
   await page.addInitScript(
-    ({ now }) => {
+    ({ now, realScroll }) => {
       const OriginalDate = Date;
       window.Date = class extends OriginalDate {
         constructor(...args) {
@@ -49,6 +57,11 @@ async function prepare(page) {
             if (!fiber) return;
             if (fiber.flags & 1 && typeof fiber.type !== "string") {
               const props = fiber.memoizedProps || {};
+              if (
+                props.client &&
+                typeof props.client.getQueryCache === "function"
+              )
+                window.__queryClient = props.client;
               if (props.note && props.onSubmit) rendered("form", fiber);
               if (
                 props.result &&
@@ -97,9 +110,9 @@ async function prepare(page) {
           this.onclose?.();
         }
       };
-      Element.prototype.scrollIntoView = function () {};
+      if (!realScroll) Element.prototype.scrollIntoView = function () {};
     },
-    { now },
+    { now, realScroll },
   );
   await page.route("**/*", async (route) => {
     const url = new URL(route.request().url());
@@ -119,10 +132,8 @@ async function prepare(page) {
           json: { detail: "Test analysis unavailable." },
         });
       body = control.response ?? {
-        ...result,
-        markets,
-        reference_at: now,
-        completed_at: now,
+        ...makeResponse(control.intents.at(-1)),
+        technical: control.technical,
       };
     } else if (path === "/api/technical") body = technical;
     else if (path.endsWith("/klines"))

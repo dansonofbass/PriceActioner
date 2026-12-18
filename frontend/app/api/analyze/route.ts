@@ -21,7 +21,10 @@ function validIntent(x: unknown): x is Intent {
 }
 export async function POST(request: Request) {
   const origin = request.headers.get('origin');
-  if (origin && origin !== new URL(request.url).origin) return NextResponse.json({ detail: 'Invalid request origin.' }, { status: 403, headers });
+  const url=new URL(request.url);
+  // Next may normalize request.url to localhost while the actual request Host is 127.0.0.1.
+  const requestOrigin=`${url.protocol}//${request.headers.get('host')??url.host}`;
+  if (origin && origin !== requestOrigin) return NextResponse.json({ detail: 'Invalid request origin.' }, { status: 403, headers });
   if (!request.headers.get('content-type')?.startsWith('application/json')) return NextResponse.json({ detail: 'JSON required.' }, { status: 415, headers });
   // Bound actual streamed bytes, including requests without Content-Length.
   const reader = request.body?.getReader();
@@ -51,6 +54,8 @@ export async function POST(request: Request) {
     const assessment = await assessWithJev(result, risk, request.signal);
     return NextResponse.json({ ...result, scenarios, risk, assessment, completed_at:Date.now(), jev_mode: assessment.status === 'complete' ? 'live' : assessment.status }, { headers });
   } catch (error) {
-    return NextResponse.json({ detail: error instanceof SyntaxError ? 'Invalid JSON.' : 'Fresh market analysis is unavailable. Please retry.' }, { status: error instanceof SyntaxError ? 400 : 502, headers });
+    const cancelled=request.signal.aborted;
+    const detail=cancelled?'Analysis cancelled.':error instanceof SyntaxError?'Invalid JSON.':error instanceof Error?error.message:'Fresh market analysis is unavailable. Please retry.';
+    return NextResponse.json({ detail }, { status: cancelled?499:error instanceof SyntaxError?400:502, headers });
   }
 }

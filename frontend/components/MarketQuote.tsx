@@ -3,11 +3,13 @@ import { money, number } from "@/lib/api";
 import { useLiveQuote } from "@/lib/live-quote";
 import MarketHeader from "./MarketHeader";
 
-export function QuoteHeader() {
+export function QuoteHeader({ frozen = false }: { frozen?: boolean }) {
   const { quote, stale } = useLiveQuote();
   return (
     <MarketHeader
-      status={stale ? "QUOTE DELAYED" : "LIVE BINANCE"}
+      status={
+        frozen ? "FROZEN SNAPSHOT" : stale ? "QUOTE DELAYED" : "LIVE BINANCE"
+      }
       updated={quote?.time}
     />
   );

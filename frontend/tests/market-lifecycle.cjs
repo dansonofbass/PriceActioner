@@ -1,6 +1,12 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { now, rows, markets, result } = require("./browser/fixtures.cjs");
+const {
+  now,
+  rows,
+  markets,
+  result,
+  technical,
+} = require("./browser/fixtures.cjs");
 const { QueryObserver } = require("@tanstack/react-query");
 const {
   createMarketQueryClient,
@@ -63,6 +69,41 @@ test("Next.js analyze route returns its own calculation markets and distinct tim
   assert.ok(data.scenarios.length);
   assert.ok(data.risk);
   assert.match(response.headers.get("Cache-Control"), /no-store/);
+  const local = await POST(
+    new Request("http://localhost/api/analyze", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Host: "127.0.0.1:3101",
+        Origin: "http://127.0.0.1:3101",
+      },
+      body: JSON.stringify(intent),
+    }),
+  );
+  assert.equal(local.status, 200);
+  const foreign = await POST(
+    new Request("http://localhost/api/analyze", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Host: "127.0.0.1:3101",
+        Origin: "https://attacker.example",
+      },
+      body: JSON.stringify(intent),
+    }),
+  );
+  assert.equal(foreign.status, 403);
+  const cancelled = new AbortController();
+  cancelled.abort();
+  const stopped = await POST(
+    new Request("http://localhost/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(intent),
+      signal: cancelled.signal,
+    }),
+  );
+  assert.equal(stopped.status, 499);
 });
 
 test("server acquisition establishes its cutoff before requests cross a candle boundary", async (t) => {
@@ -92,7 +133,13 @@ function providerFetch(url) {
   const path = String(url);
   let body;
   if (path === "/api/analyze")
-    body = { ...result, markets, reference_at: now, completed_at: now + 1 };
+    body = {
+      ...result,
+      markets,
+      reference_at: now,
+      completed_at: now + 1,
+      technical,
+    };
   else if (path.includes("/trades")) body = [{ price: "65000", time: now }];
   else if (path.includes("/depth"))
     body = { lastUpdateId: 1, bids: [["64999", "1"]], asks: [["65001", "1"]] };
