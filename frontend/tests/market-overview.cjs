@@ -3,7 +3,8 @@ for(const ext of ['.ts','.tsx']) require.extensions[ext]=(module,file)=>module._
 const resolve=Module._resolveFilename;
 Module._resolveFilename=function(request,...args){return resolve.call(this,request.startsWith('@/')?path.join(__dirname,'..',request.slice(2)):request,...args);};
 const {parseBook,parseFear,parseFundamentals,fetchDerivatives,numeric}=require('../lib/market-overview.ts');
-const {buildAnalysis}=require('../lib/local-analysis.ts');
+const load=Module._load; Module._load=function(id,...args){if(id==='server-only')return {};return load.call(this,id,...args);};
+const {buildAnalysis}=require('../lib/server/analysis.ts');
 const {captureOverview}=require('../lib/use-market-overview.ts');
 const React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),MarketInsights=require('../components/MarketInsights.tsx').default;
 const now=Date.now(),book=parseBook({lastUpdateId:1,bids:[['99','2'],['100','1']],asks:[['102','3'],['101','1']]},now);
@@ -27,6 +28,16 @@ for(const action of ['buy','sell','hold','wait']){
  if(action==='buy'||action==='wait')assert.match(html,/market buy meets the ask at 101.00/);
  if(action==='sell')assert.match(html,/market sell meets the bid at 100.00/);
  if(action==='hold')assert.match(html,/do not validate holding on their own/);
+}
+const ResultPanels=require('../components/ResultPanels.tsx').default;
+const {calculateRisk}=require('../lib/server/risk.ts');
+const report=buildAnalysis({action:'buy',action_timing_days:0,holding_period_days:7,risk_profile:'balanced',priority:'balanced',owns_btc:false,entry_price:null},markets,now);
+report.risk=calculateRisk(report);
+for(const status of ['not_configured','unavailable','complete']){
+ report.assessment={status,message:'Assessment status',requires_review:true,...(status==='complete'?{recommendation:{choice:'wait',confidence:.4,probabilities:{wait:1}},risk:{choice:'unknown',confidence:null,probabilities:{unknown:1}}}:{})};
+ const html=renderToStaticMarkup(React.createElement(ResultPanels,{result:report}));
+ assert.match(html,/POSITION RISK/);assert.match(html,/UNAVAILABLE/);assert.doesNotMatch(html,/NaN|undefined/);
+ if(status==='complete')assert.match(html,/WAIT \/ REVIEW REQUIRED/);
 }
 const empty=Object.fromEntries(Object.keys(overview).filter(k=>k!=='now').map(k=>[k,{data:null,error:'Offline',loading:false,received:null}]));
 const unavailable=renderToStaticMarkup(React.createElement(MarketInsights,{overview:{...empty,now},result:null,onReset:()=>{}}));assert.doesNotMatch(unavailable,/NaN|undefined/);assert.equal((unavailable.match(/<line /g)||[]).length,0);

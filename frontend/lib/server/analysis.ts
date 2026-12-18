@@ -1,5 +1,6 @@
-import type { Candle, Intent, Market, Result, Zone } from './types';
-import { fetchPublicMarket } from './public-market';
+import 'server-only';
+import type { Candle, Intent, Market, Result, Zone, MarketStructure } from '../types';
+import { fetchPublicMarket } from '../public-market';
 
 const mean=(xs:number[])=>xs.reduce((a,b)=>a+b,0)/xs.length;
 const last=(xs:number[])=>xs[xs.length-1];
@@ -15,7 +16,7 @@ export function measure(input:Candle[],cutoff:number){
  const rsi=loss===0?(gain===0?50:100):100-100/(1+gain/loss);
  const highs:number[]=[],lows:number[]=[];
  for(let i=5;i<bars.length-5;i++){const peers=bars.slice(i-5,i+6).filter((_,j)=>j!==5);if(peers.every(c=>c.high<bars[i].high))highs.push(bars[i].high);if(peers.every(c=>c.low>bars[i].low))lows.push(bars[i].low);}
- const state=highs.length<2||lows.length<2?'transition':last(highs)>highs.at(-2)!&&last(lows)>lows.at(-2)!?'bullish':last(highs)<highs.at(-2)!&&last(lows)<lows.at(-2)!?'bearish':'range';
+ const state:MarketStructure=highs.length<2||lows.length<2?'transition':last(highs)>highs.at(-2)!&&last(lows)>lows.at(-2)!?'bullish':last(highs)<highs.at(-2)!&&last(lows)<lows.at(-2)!?'bearish':'range';
  function zone(values:number[],kind:string):Zone|null{const candidates=values.filter(x=>kind==='support'?x<price:x>price).sort((a,b)=>Math.abs(a-price)-Math.abs(b-price));if(!candidates.length)return null;const center=candidates[0],cluster=values.filter(x=>Math.abs(x-center)<=atr*.5),midpoint=mean(cluster);return {low:Math.min(...cluster)-atr*.1,high:Math.max(...cluster)+atr*.1,midpoint,strength:Math.min(100,30+cluster.length*10),touches:cluster.length,major:false,zone_type:kind,breakdown:{touches:cluster.length}};}
  const support=zone(lows,'support'),resistance=zone(highs,'resistance'),avgVolume=mean(bars.slice(-21,-1).map(c=>c.volume)),ratio=avgVolume?bars.at(-1)!.volume/avgVolume:null;
  const returns=prices.slice(-31).slice(1).map((p,i)=>Math.log(p/prices.slice(-31)[i])),sd=Math.sqrt(mean(returns.map(x=>(x-mean(returns))**2)));
@@ -33,12 +34,13 @@ export function buildAnalysis(intent:Intent,markets:Record<string,Market>,cutoff
  const durations:Record<string,number>={'5m':5,'15m':15,'1h':60,'4h':240,'1d':1440,'1w':10080};
  for(const [tf,m] of Object.entries(measures)){context.market_structures[tf]={state:m.state,sequence:[]};context.support_resistance[tf]={nearest_support:m.support,nearest_resistance:m.resistance};context.momentum[tf]=m.momentum;context.volume[tf]={volume_ratio:m.ratio,taker_buy_ratio:null,classification:m.ratio===null?'unavailable':m.ratio>1.5?'high':m.ratio<.7?'low':'normal'};context.volatility[tf]={atr14:m.atr,atr_percent:m.atr/m.price*100,historical_volatility_annualized_pct:m.sd*Math.sqrt(365*1440/durations[tf])*100,classification:m.atr/m.price>.03?'high':'normal'};context.price_action[tf]={events:m.events,volume_confirmed:m.events.length>0&&(m.ratio??0)>1.5};}
  let signed=0;for(const [tf,weight] of Object.entries(weights)){const signal=measures[tf]?.signal??0,bullish=Math.max(signal,0)*weight*100,bearish=Math.max(-signal,0)*weight*100,uncertain=weight*100-bullish-bearish;context.deterministic_evidence.breakdown[tf]={weight,signal,bullish,bearish,uncertain};context.deterministic_evidence.bullish_evidence+=bullish;context.deterministic_evidence.bearish_evidence+=bearish;context.deterministic_evidence.uncertain+=uncertain;signed+=signal*weight;}
- const missing=Object.keys(weights).filter(tf=>!measures[tf]);return {analysis_id:crypto.randomUUID(),timestamp:context.generated_at,context,alignment:{alignment_score:Math.abs(signed)*100,alignment_direction:signed>.1?'bullish':signed<-.1?'bearish':'mixed'},status:missing.length?'PARTIAL DATA':'COMPLETE',missing_timeframes:missing,engine_version:'browser-1.0',jev_mode:'disabled',price_basis:'Latest closed 5m candle; live market quote is shown separately'};
+ const missing=Object.keys(weights).filter(tf=>!measures[tf]);return {analysis_id:crypto.randomUUID(),timestamp:context.generated_at,context,alignment:{alignment_score:Math.abs(signed)*100,alignment_direction:signed>.1?'bullish':signed<-.1?'bearish':'mixed'},status:missing.length?'PARTIAL DATA':'COMPLETE',missing_timeframes:missing,engine_version:'server-1.1',jev_mode:'disabled',price_basis:'Latest closed 5m candle; live market quote is shown separately'};
 }
-export async function analyzeLocally(intent:Intent,signal?:AbortSignal){
+export async function analyzeMarket(intent:Intent,signal?:AbortSignal){
+ const reference_at=Date.now();
  const frames=['5m','15m','1h','4h','1d','1w'];
  const responses=await Promise.allSettled(frames.map(tf=>fetchPublicMarket(tf,signal)));
  if(signal?.aborted)throw new Error('Analysis cancelled.');
  const markets:Record<string,Market>={};responses.forEach((r,i)=>{if(r.status==='fulfilled')markets[frames[i]]=r.value;});
- return buildAnalysis(intent,markets);
+ return {...buildAnalysis(intent,markets,reference_at),markets,reference_at};
 }

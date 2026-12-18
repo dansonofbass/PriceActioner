@@ -2,8 +2,33 @@
   "name": "priceactioner",
   "version": "0.1.0",
   "private": true,
-  "overrides": {"postcss": "^8.5.23"},
-  "scripts": {"dev": "next dev", "build": "next build", "start": "next start", "typecheck": "tsc --noEmit"},
-  "dependencies": {"next": "^15.5.0", "react": "^19.1.0", "react-dom": "^19.1.0", "lightweight-charts": "^5.0.0"},
-  "devDependencies": {"typescript": "^5.9.0", "@types/node": "^22.0.0", "@types/react": "^19.0.0", "@types/react-dom": "^19.0.0", "tailwindcss": "^4.1.0", "@tailwindcss/postcss": "^4.1.0"}
+  "overrides": {
+    "postcss": "^8.5.23"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.cjs",
+    "test:browser": "playwright test",
+    "test:visual": "node tests/browser/visual.cjs after"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.108.9",
+    "lightweight-charts": "^5.0.0",
+    "next": "^15.5.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/postcss": "^4.1.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "pngjs": "^7.0.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^5.9.0"
+  }
 }

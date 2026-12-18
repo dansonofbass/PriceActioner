@@ -1,2 +1,9 @@
-import StandaloneWorkspace from '@/components/StandaloneWorkspace';
-export default function Home(){return <StandaloneWorkspace/>;}
+import StandaloneWorkspace from "@/components/StandaloneWorkspace";
+import MarketQueryProvider from "@/components/MarketQueryProvider";
+export default function Home() {
+  return (
+    <MarketQueryProvider>
+      <StandaloneWorkspace />
+    </MarketQueryProvider>
+  );
+}

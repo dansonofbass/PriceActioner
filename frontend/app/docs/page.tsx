@@ -9,7 +9,7 @@ export default function Docs(){return <main className="guide-page">
  <RetroWindow title="USER GUIDE" status="QUICK START">
   <article className="guide-body" lang="en" dir="ltr">
    <h1>From the market to your decision</h1>
-   <p>Explore Bitcoin market data, complete your plan, and select ANALYZE BTC to see the evidence for your chosen horizon. No prompt or API key is needed. Selecting BUY or SELL does not place a trade.</p>
+   <p>Explore Bitcoin market data, complete your plan, and select ANALYZE BTC to see the evidence for your chosen horizon. No prompt or visitor API key is needed. Calculations run on the server. Jev assesses the calculated evidence when the operator configures its private API key. Selecting BUY or SELL does not place a trade.</p>
 
    <h2>1. Explore the market before filling in the form</h2>
    <p>The chart and three market windows are available before you submit a plan:</p>
