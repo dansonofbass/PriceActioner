@@ -1,5 +1,19 @@
 # priceactioner
 
+Current deployment: **stateless Next.js server analysis + TypeSafe Jev**, in one Vercel project rooted at `frontend`. Calculations and the technical overview run in server-only modules behind `/api/analyze` and `/api/technical`. The browser submits only the plan. No database, analysis history, quota storage or external Python backend is used by this deployment.
+
+Set private `TYPESAFE_API_KEY` and optional `JEV_MODEL=jev-latest` in Vercel, then redeploy. Never prefix the key with `NEXT_PUBLIC_`. Missing keys or provider failures are shown explicitly; no AI recommendation is fabricated. Risk metrics describe unleveraged BTC exposure and structural invalidation, not probabilities of profit or account-risk percentages.
+
+**[Current Persian deployment instructions](docs/STATELESS_VERCEL.fa.md)** cover the existing Vercel project, local configuration, risk formulas, provider privacy and verification. Older deployment instructions below and in other guides describe the archived Python/Redis setup and must not be used for this deployment.
+
+Validate from `frontend`: `node tests/local-analysis.cjs`, `node tests/server-analysis.cjs`, `node tests/market-overview.cjs`, `node tests/visitor-time.cjs`, and `npm.cmd run build`.
+
+---
+
+## Archived implementation notes
+
+# priceactioner
+
 **Current default: browser analysis.** Run `cd frontend` then `npm.cmd run dev` and open http://127.0.0.1:3000. The public homepage runs analysis locally without Python, Redis, a quota service or an AI API. It displays Binance BTCUSDT spot trades via WebSocket with a REST fallback, candles from 5m to 1w, and a report using closed candles: structure, confirmed-pivot zones, RSI/EMA/MACD, ATR, volume, scenarios, invalidation and evidence shares. These shares are heuristic, not calibrated probabilities; no AI model is connected. Reports are snapshots and are refreshed by submitting the form again. The complete English user guide is at `/docs`. Optional legacy backend/admin functionality requires `NEXT_PUBLIC_APP_MODE=full`; the homepage remains browser-based.
 
 The chart is followed by three public overview windows: Key Stats (CoinGecko supply/valuation and Binance BTCUSDT perpetual OI/funding), Order Book (Binance spot, 20 levels each side, 5-second snapshots), and Market Mood (independent technical-direction and Alternative.me Fear & Greed gauges). Submitting a plan replaces the overview with a timestamped decision snapshot, action-specific liquidity explanations and horizon-specific confirmation conditions; the full report follows. Missing feeds stay explicitly unavailable. FDV is calculated as CoinGecko USD reference price times maximum supply. OI is Binance BTCUSDT only, valued in USDT using mark price. Complete 24h liquidation totals are not provided by these public feeds and require an aggregate-data provider; they are never hard-coded or presented as zero.
